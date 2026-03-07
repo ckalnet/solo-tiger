@@ -1,12 +1,19 @@
 import Phaser from 'phaser';
+import { AudioManager } from '../systems/AudioManager';
 
 export class MenuScene extends Phaser.Scene {
+  private audio: AudioManager;
+
   constructor() {
     super({ key: 'MenuScene' });
   }
 
   create(): void {
     const { width, height } = this.scale;
+
+    // Audio
+    this.audio = new AudioManager(this);
+    this.audio.playMenuMusic();
 
     // Title
     this.add.text(width / 2, height * 0.3, 'SOLO TIGER', {
@@ -56,6 +63,8 @@ export class MenuScene extends Phaser.Scene {
 
     // Input
     this.input.keyboard!.once('keydown-ENTER', () => {
+      this.audio.playUIClick();
+      this.audio.stopMusic();
       this.scene.start('GameScene');
     });
   }

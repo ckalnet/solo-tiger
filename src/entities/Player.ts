@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { AbilitySystem } from '../systems/AbilitySystem';
 import { CombatSystem } from '../systems/CombatSystem';
+import { AudioManager } from '../systems/AudioManager';
 import { Enemy } from './Enemy';
 import { UpgradeableStats, DEFAULT_UPGRADEABLE_STATS } from '../systems/UpgradeSystem';
 
@@ -27,6 +28,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private combatSystem: CombatSystem;
   private enemyGroup: Phaser.Physics.Arcade.Group | null = null;
 
+  /** Access audio from the GameScene */
+  private get audio(): AudioManager | null {
+    return (this.scene as unknown as { audio?: AudioManager }).audio ?? null;
+  }
+
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y, 'tiger');
 
@@ -36,8 +42,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // Physics body setup
     this.setCollideWorldBounds(true);
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(20, 20);
-    body.setOffset(6, 6);
+    body.setSize(32, 32);
+    body.setOffset(16, 16);
 
     // Stats — use upgradeable stats with all fields
     this.stats = { ...DEFAULT_UPGRADEABLE_STATS };
@@ -53,7 +59,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       currentTimer: 0,
       duration: 100,
       damage: 30,
-      range: 36,
+      range: 48,
       isActive: false,
     });
     this.abilities.register({
@@ -62,7 +68,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       currentTimer: 0,
       duration: 150,
       damage: 20,
-      range: 44,
+      range: 56,
       isActive: false,
     });
     this.abilities.register({
@@ -170,6 +176,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const ability = this.abilities.use('bite');
     if (!ability) return;
 
+    this.audio?.playBite();
+
     const angle = this.getFacingAngle();
     const hitX = this.x + Math.cos(angle) * ability.range;
     const hitY = this.y + Math.sin(angle) * ability.range;
@@ -187,6 +195,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const ability = this.abilities.use('claw');
     if (!ability) return;
 
+    this.audio?.playClaw();
+
     const angle = this.getFacingAngle();
     const hitX = this.x + Math.cos(angle) * (ability.range * 0.6);
     const hitY = this.y + Math.sin(angle) * (ability.range * 0.6);
@@ -203,6 +213,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private usePounce(): void {
     const ability = this.abilities.use('pounce');
     if (!ability) return;
+
+    this.audio?.playPounce();
 
     this.isPouncing = true;
     this.isInvulnerable = true;
@@ -232,6 +244,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private useRoar(): void {
     const ability = this.abilities.use('roar');
     if (!ability) return;
+
+    this.audio?.playRoar();
 
     // Visual: expanding circle
     const circle = this.scene.add.circle(this.x, this.y, 10, 0xffff00, 0.3).setDepth(5);
@@ -278,6 +292,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       hitEnemies.add(enemy);
 
       const scaledDamage = Math.round(damage * (this.stats.damage / 30)); // scale with stat
+      this.audio?.playEnemyHit();
       this.combatSystem.dealDamage({
         source: this as Phaser.Physics.Arcade.Sprite,
         target: enemy as unknown as Phaser.Physics.Arcade.Sprite,
@@ -331,6 +346,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // Dodge check
     if (this.stats.dodgeChance > 0 && Math.random() < this.stats.dodgeChance) {
+      this.audio?.playDodge();
       // Show dodge text
       const text = this.scene.add.text(this.x, this.y - 20, 'DODGE!', {
         fontSize: '14px',
@@ -353,6 +369,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const actualDamage = Math.max(1, amount - this.stats.defense);
     this.stats.hp = Math.max(0, this.stats.hp - actualDamage);
 
+    this.audio?.playPlayerHit();
     this.isInvulnerable = true;
     this.invulnerabilityTimer = this.stats.iframeDuration;
 
@@ -368,6 +385,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.stats.hp = Math.floor(this.stats.maxHp * 0.3);
         this.isInvulnerable = true;
         this.invulnerabilityTimer = 2000; // 2s i-frames on revive
+
+        this.audio?.playRevive();
 
         const text = this.scene.add.text(this.x, this.y - 30, 'REVIVE!', {
           fontSize: '20px',

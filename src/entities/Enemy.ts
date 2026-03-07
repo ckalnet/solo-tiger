@@ -52,8 +52,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
     this.setCollideWorldBounds(true);
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(22, 22);
-    body.setOffset(5, 5);
+    body.setSize(34, 34);
+    body.setOffset(15, 15);
 
     this.maxHp = config.hp;
     this.hp = config.hp;
@@ -70,7 +70,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.healthBarFill = scene.add.graphics().setDepth(21);
 
     // Alert icon (hidden by default)
-    this.alertIcon = scene.add.text(x, y - 24, '!', {
+    this.alertIcon = scene.add.text(x, y - 40, '!', {
       fontSize: '16px',
       fontFamily: 'monospace',
       color: '#ffff00',
@@ -303,7 +303,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const barWidth = 30;
     const barHeight = 4;
     const x = this.x - barWidth / 2;
-    const y = this.y - 22;
+    const y = this.y - 38;
 
     this.healthBarBg.clear();
     this.healthBarBg.fillStyle(0x333333, 0.8);
@@ -318,7 +318,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   private updateAlertIcon(): void {
     if (this.alertIcon.visible) {
-      this.alertIcon.setPosition(this.x, this.y - 26);
+      this.alertIcon.setPosition(this.x, this.y - 42);
     }
   }
 }

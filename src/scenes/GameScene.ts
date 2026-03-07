@@ -2,10 +2,12 @@ import Phaser from 'phaser';
 import { Player } from '../entities/Player';
 import { Enemy } from '../entities/Enemy';
 import { Zookeeper, SeniorZookeeper } from '../entities/enemies/Zookeeper';
+import { Pickup, shouldDropPickup, rollPickupType, getPickupConfig, PickupType } from '../entities/Pickup';
 import { RoomGenerator, FloorLayout, RoomNode, Direction } from '../systems/RoomGenerator';
 import { ZONE1_TEMPLATES, TILE, tileToTexture, isSolid } from '../data/roomTemplates';
 import { RNG } from '../utils/rng';
 import { UpgradeSystem, UpgradeDefinition } from '../systems/UpgradeSystem';
+import { AudioManager } from '../systems/AudioManager';
 
 const TILE_SIZE = 32;
 const ROOM_WIDTH = 25; // tiles
@@ -44,8 +46,22 @@ export class GameScene extends Phaser.Scene {
   private roomsClearedSinceUpgrade: number = 0;
   private readonly ROOMS_PER_UPGRADE = 1; // offer upgrade after every cleared combat room
 
+  // Pickups
+  private pickups: Phaser.Physics.Arcade.Group;
+  private pickupList: Pickup[] = [];
+
+  // Active buffs { type, expiresAt }
+  activeBuffs: Map<PickupType, number> = new Map();
+
+  // Audio
+  audio: AudioManager;
+
   constructor() {
     super({ key: 'GameScene' });
+  }
+
+  shutdown(): void {
+    this.audio?.destroy();
   }
 
   create(): void {
@@ -56,6 +72,12 @@ export class GameScene extends Phaser.Scene {
     this.rng = new RNG();
     this.roomsClearedSinceUpgrade = 0;
     this.upgradeSystem = new UpgradeSystem();
+    this.pickupList = [];
+    this.activeBuffs = new Map();
+
+    // Audio
+    this.audio = new AudioManager(this);
+    this.audio.playGameMusic();
 
     // Generate floor layout
     const generator = new RoomGenerator();
@@ -68,6 +90,7 @@ export class GameScene extends Phaser.Scene {
     // Groups
     this.walls = this.physics.add.staticGroup();
     this.enemies = this.physics.add.group();
+    this.pickups = this.physics.add.group();
     this.roomLayer = this.add.group();
 
     // Build the starting room
@@ -102,8 +125,18 @@ export class GameScene extends Phaser.Scene {
       // Lifesteal on kill
       this.player.onEnemyKilled();
 
+      // Audio
+      this.audio.playEnemyDeath();
+
+      // Drop pickup
+      const isSenior = enemy.maxHp > 80; // Senior enemies have higher HP
+      if (shouldDropPickup(isSenior)) {
+        this.spawnPickup(enemy.x, enemy.y, rollPickupType());
+      }
+
       if (this.enemyList.length === 0 && this.doorsLocked) {
         this.unlockDoors();
+        this.audio.playRoomCleared();
         this.events.emit('room-cleared');
       }
     });
@@ -131,6 +164,7 @@ export class GameScene extends Phaser.Scene {
 
       // Check if boss was killed
       if (room.type === 'boss') {
+        this.audio.stopMusic();
         this.time.delayedCall(1500, () => {
           this.scene.stop('HUDScene');
           this.scene.start('GameOverScene', {
@@ -160,6 +194,8 @@ export class GameScene extends Phaser.Scene {
 
     // Player death
     this.events.on('player-died', () => {
+      this.audio.playPlayerDeath();
+      this.audio.stopMusic();
       this.scene.stop('HUDScene');
       this.scene.start('GameOverScene', {
         victory: false,
@@ -172,6 +208,7 @@ export class GameScene extends Phaser.Scene {
 
     // Listen for upgrade selections
     this.events.on('upgrade-selected', (upgrade: UpgradeDefinition) => {
+      this.audio.playUpgrade();
       this.applyUpgrade(upgrade);
     });
 
@@ -179,6 +216,11 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-ESC', () => {
       this.scene.pause();
       this.scene.launch('PauseScene');
+    });
+
+    // Mute toggle
+    this.input.keyboard!.on('keydown-M', () => {
+      this.audio.toggleMute();
     });
 
     // Launch HUD
@@ -200,6 +242,12 @@ export class GameScene extends Phaser.Scene {
 
     // Check door overlaps
     this.checkDoorOverlaps();
+
+    // Check pickup overlaps
+    this.checkPickupOverlaps();
+
+    // Update active buffs
+    this.updateBuffs(time);
   }
 
   // ─── Room Building ────────────────────────────────────
@@ -262,6 +310,11 @@ export class GameScene extends Phaser.Scene {
     if (!room.cleared && room.enemyCount > 0) {
       this.spawnEnemiesForRoom(room, template);
       this.lockDoors();
+
+      // Boss room gets boss music
+      if (room.type === 'boss') {
+        this.audio.playBossMusic();
+      }
     }
 
     // Special room content
@@ -289,6 +342,13 @@ export class GameScene extends Phaser.Scene {
     }
     this.enemyList = [];
     this.enemies.clear(true, true);
+
+    // Destroy pickups
+    for (const pickup of this.pickupList) {
+      if (pickup.active) pickup.cleanup();
+    }
+    this.pickupList = [];
+    this.pickups.clear(true, true);
 
     // Destroy doors
     for (const door of this.doors) {
@@ -345,6 +405,7 @@ export class GameScene extends Phaser.Scene {
 
   private unlockDoors(): void {
     this.doorsLocked = false;
+    this.audio.playDoorUnlock();
     for (const door of this.doors) {
       door.sprite.setTexture('door-open');
       this.walls.remove(door.sprite, false, false);
@@ -598,5 +659,128 @@ export class GameScene extends Phaser.Scene {
         this.time.delayedCall(500, () => this.showUpgradeSelection());
       }
     });
+  }
+
+  // ─── Pickups ─────────────────────────────────────────
+
+  private spawnPickup(x: number, y: number, type: PickupType): void {
+    // Slight random offset so pickups don't stack perfectly
+    const ox = (Math.random() - 0.5) * 20;
+    const oy = (Math.random() - 0.5) * 20;
+
+    const pickup = new Pickup(this, x + ox, y + oy, type);
+    this.pickups.add(pickup as unknown as Phaser.GameObjects.GameObject);
+    this.pickupList.push(pickup);
+  }
+
+  private checkPickupOverlaps(): void {
+    for (let i = this.pickupList.length - 1; i >= 0; i--) {
+      const pickup = this.pickupList[i];
+      if (!pickup.active) {
+        this.pickupList.splice(i, 1);
+        continue;
+      }
+
+      const dist = Phaser.Math.Distance.Between(
+        this.player.x, this.player.y,
+        pickup.x, pickup.y,
+      );
+
+      if (dist < 28) {
+        this.collectPickup(pickup);
+        this.pickupList.splice(i, 1);
+      }
+    }
+  }
+
+  private collectPickup(pickup: Pickup): void {
+    this.audio.playPickup();
+
+    const config = getPickupConfig(pickup.pickupType);
+
+    switch (pickup.pickupType) {
+      case 'meat':
+        // Instant heal 15-25% max HP
+        {
+          const healAmount = Math.floor(this.player.stats.maxHp * (0.15 + Math.random() * 0.1));
+          this.player.heal(healAmount);
+
+          const text = this.add.text(pickup.x, pickup.y - 10, `+${healAmount} HP`, {
+            fontSize: '14px', fontFamily: 'monospace', color: '#ff8888',
+            fontStyle: 'bold', stroke: '#000000', strokeThickness: 2,
+          }).setOrigin(0.5).setDepth(100);
+          this.tweens.add({
+            targets: text, y: text.y - 30, alpha: 0, duration: 800,
+            onComplete: () => text.destroy(),
+          });
+        }
+        break;
+
+      case 'catnip':
+        // Speed + damage buff for duration
+        {
+          this.activeBuffs.set('catnip', this.time.now + config.duration);
+          this.player.stats.speed = Math.round(this.player.stats.speed * 1.3);
+          this.player.stats.damage = Math.round(this.player.stats.damage * 1.25);
+          this.events.emit('buff-applied', 'catnip', config.duration);
+
+          const text = this.add.text(pickup.x, pickup.y - 10, 'CATNIP!', {
+            fontSize: '14px', fontFamily: 'monospace', color: '#88ff88',
+            fontStyle: 'bold', stroke: '#000000', strokeThickness: 2,
+          }).setOrigin(0.5).setDepth(100);
+          this.tweens.add({
+            targets: text, y: text.y - 30, alpha: 0, duration: 1000,
+            onComplete: () => text.destroy(),
+          });
+        }
+        break;
+
+      case 'adrenaline':
+        // Reset all cooldowns + reduce cooldowns for duration
+        {
+          this.activeBuffs.set('adrenaline', this.time.now + config.duration);
+          this.player.abilities.resetAllCooldowns();
+          // Temporarily boost cooldown multiplier
+          this.player.stats.cooldownMultiplier *= 0.5;
+          this.events.emit('buff-applied', 'adrenaline', config.duration);
+
+          const text = this.add.text(pickup.x, pickup.y - 10, 'ADRENALINE!', {
+            fontSize: '14px', fontFamily: 'monospace', color: '#8888ff',
+            fontStyle: 'bold', stroke: '#000000', strokeThickness: 2,
+          }).setOrigin(0.5).setDepth(100);
+          this.tweens.add({
+            targets: text, y: text.y - 30, alpha: 0, duration: 1000,
+            onComplete: () => text.destroy(),
+          });
+        }
+        break;
+    }
+
+    pickup.cleanup();
+  }
+
+  private updateBuffs(time: number): void {
+    // Check for expired buffs
+    for (const [type, expiresAt] of this.activeBuffs) {
+      if (time >= expiresAt) {
+        this.expireBuff(type);
+        this.activeBuffs.delete(type);
+      }
+    }
+  }
+
+  private expireBuff(type: PickupType): void {
+    switch (type) {
+      case 'catnip':
+        // Reverse the speed + damage buff
+        this.player.stats.speed = Math.round(this.player.stats.speed / 1.3);
+        this.player.stats.damage = Math.round(this.player.stats.damage / 1.25);
+        break;
+      case 'adrenaline':
+        // Reverse the cooldown buff
+        this.player.stats.cooldownMultiplier /= 0.5;
+        break;
+    }
+    this.events.emit('buff-expired', type);
   }
 }

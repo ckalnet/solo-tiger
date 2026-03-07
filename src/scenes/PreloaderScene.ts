@@ -36,15 +36,15 @@ export class PreloaderScene extends Phaser.Scene {
 
     // Tiger
     this.load.image('tiger', S + 'tiger.png');
-    this.load.spritesheet('tiger-walk', S + 'tiger-walk.png', { frameWidth: 32, frameHeight: 32 });
+    this.load.spritesheet('tiger-walk', S + 'tiger-walk.png', { frameWidth: 64, frameHeight: 64 });
     this.load.image('tiger-attack', S + 'tiger-attack.png');
     this.load.image('tiger-pounce', S + 'tiger-pounce.png');
 
     // Enemies
     this.load.image('zookeeper', S + 'zookeeper.png');
-    this.load.spritesheet('zookeeper-walk', S + 'zookeeper-walk.png', { frameWidth: 32, frameHeight: 32 });
+    this.load.spritesheet('zookeeper-walk', S + 'zookeeper-walk.png', { frameWidth: 64, frameHeight: 64 });
     this.load.image('senior-zookeeper', S + 'senior-zookeeper.png');
-    this.load.spritesheet('senior-zookeeper-walk', S + 'senior-zookeeper-walk.png', { frameWidth: 32, frameHeight: 32 });
+    this.load.spritesheet('senior-zookeeper-walk', S + 'senior-zookeeper-walk.png', { frameWidth: 64, frameHeight: 64 });
 
     // Tiles
     this.load.image('floor-grass', T + 'floor-grass.png');

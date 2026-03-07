@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { FloorLayout, RoomNode } from '../systems/RoomGenerator';
+import { PickupType } from '../entities/Pickup';
 
 export class HUDScene extends Phaser.Scene {
   private hpBarBg: Phaser.GameObjects.Graphics;
@@ -16,6 +17,10 @@ export class HUDScene extends Phaser.Scene {
   // Minimap data
   private floorLayout: FloorLayout | null = null;
   private currentRoomId: number = 0;
+
+  // Active buff display
+  private buffTexts: Map<PickupType, Phaser.GameObjects.Text> = new Map();
+  private buffTimers: Map<PickupType, { expiresAt: number; duration: number }> = new Map();
 
   constructor() {
     super({ key: 'HUDScene' });
@@ -111,6 +116,15 @@ export class HUDScene extends Phaser.Scene {
       this.currentRoomId = roomId;
       this.floorLayout = floor;
       this.drawMinimap();
+    });
+
+    // Buff events
+    gameScene.events.on('buff-applied', (type: PickupType, duration: number) => {
+      this.showBuff(type, duration);
+    });
+
+    gameScene.events.on('buff-expired', (type: PickupType) => {
+      this.removeBuff(type);
     });
   }
 
@@ -214,6 +228,7 @@ export class HUDScene extends Phaser.Scene {
 
   update(): void {
     this.drawAbilityCooldowns();
+    this.updateBuffDisplay();
   }
 
   private drawAbilityCooldowns(): void {
@@ -242,6 +257,82 @@ export class HUDScene extends Phaser.Scene {
 
       this.abilityIcons.lineStyle(1, cooldownPct > 0 ? 0x444444 : colors[i], 1);
       this.abilityIcons.strokeRect(x, y, w, h);
+    }
+  }
+
+  // ─── Buff Display ─────────────────────────────────────
+
+  private showBuff(type: PickupType, duration: number): void {
+    // Remove existing buff text if it exists
+    this.removeBuff(type);
+
+    const buffColors: Record<PickupType, string> = {
+      meat: '#ff8888',
+      catnip: '#88ff88',
+      adrenaline: '#8888ff',
+    };
+    const buffNames: Record<PickupType, string> = {
+      meat: 'Meat',
+      catnip: 'Catnip',
+      adrenaline: 'Adrenaline',
+    };
+
+    const yOffset = this.buffTexts.size * 18;
+    const text = this.add.text(16, 36 + yOffset, `${buffNames[type]}`, {
+      fontSize: '12px',
+      fontFamily: 'monospace',
+      color: buffColors[type],
+      stroke: '#000000',
+      strokeThickness: 2,
+    }).setDepth(1);
+
+    this.buffTexts.set(type, text);
+    this.buffTimers.set(type, {
+      expiresAt: this.scene.get('GameScene').time.now + duration,
+      duration,
+    });
+  }
+
+  private removeBuff(type: PickupType): void {
+    const text = this.buffTexts.get(type);
+    if (text) {
+      text.destroy();
+      this.buffTexts.delete(type);
+    }
+    this.buffTimers.delete(type);
+    this.repositionBuffTexts();
+  }
+
+  private repositionBuffTexts(): void {
+    let i = 0;
+    for (const text of this.buffTexts.values()) {
+      text.setY(36 + i * 18);
+      i++;
+    }
+  }
+
+  private updateBuffDisplay(): void {
+    const gameScene = this.scene.get('GameScene') as { time: Phaser.Time.Clock };
+    if (!gameScene) return;
+    const now = gameScene.time.now;
+
+    for (const [type, timer] of this.buffTimers) {
+      const text = this.buffTexts.get(type);
+      if (!text) continue;
+
+      const remaining = Math.max(0, timer.expiresAt - now);
+      const seconds = Math.ceil(remaining / 1000);
+      const buffNames: Record<PickupType, string> = {
+        meat: 'Meat',
+        catnip: 'Catnip',
+        adrenaline: 'Adrenaline',
+      };
+      text.setText(`${buffNames[type]} (${seconds}s)`);
+
+      // Flash when about to expire
+      if (remaining < 2000) {
+        text.setAlpha(Math.sin(now * 0.01) > 0 ? 1 : 0.4);
+      }
     }
   }
 }

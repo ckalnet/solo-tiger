@@ -130,6 +130,10 @@ export class UpgradeSelectScene extends Phaser.Scene {
   }
 
   private selectUpgrade(upgrade: UpgradeDefinition): void {
+    // Play click sound via GameScene's audio
+    const gameScene = this.scene.get('GameScene') as unknown as { audio?: { playUIClick: () => void } };
+    gameScene.audio?.playUIClick();
+
     // Emit selection back to GameScene
     this.scene.get('GameScene').events.emit('upgrade-selected', upgrade);
     this.scene.resume('GameScene');

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { AudioManager } from '../systems/AudioManager';
 
 interface GameOverData {
   victory: boolean;
@@ -9,6 +10,8 @@ interface GameOverData {
 }
 
 export class GameOverScene extends Phaser.Scene {
+  private audio: AudioManager;
+
   constructor() {
     super({ key: 'GameOverScene' });
   }
@@ -17,6 +20,9 @@ export class GameOverScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const victory = data.victory ?? false;
     const kills = data.kills ?? 0;
+
+    // Audio
+    this.audio = new AudioManager(this);
 
     // Background
     this.cameras.main.setBackgroundColor(victory ? '#1a2e1a' : '#2e1a1a');
@@ -88,6 +94,8 @@ export class GameOverScene extends Phaser.Scene {
     tryAgain.on('pointerover', () => tryAgain.setColor('#88ff88'));
     tryAgain.on('pointerout', () => tryAgain.setColor('#00ff00'));
     tryAgain.on('pointerdown', () => {
+      this.audio.playUIClick();
+      this.audio.destroy();
       this.scene.start('GameScene');
     });
 
@@ -101,11 +109,15 @@ export class GameOverScene extends Phaser.Scene {
     mainMenu.on('pointerover', () => mainMenu.setColor('#ffffff'));
     mainMenu.on('pointerout', () => mainMenu.setColor('#cccccc'));
     mainMenu.on('pointerdown', () => {
+      this.audio.playUIClick();
+      this.audio.destroy();
       this.scene.start('MenuScene');
     });
 
     // ENTER to try again
     this.input.keyboard!.once('keydown-ENTER', () => {
+      this.audio.playUIClick();
+      this.audio.destroy();
       this.scene.start('GameScene');
     });
   }

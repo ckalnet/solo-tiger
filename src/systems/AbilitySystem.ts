@@ -57,4 +57,11 @@ export class AbilitySystem {
       ability.cooldown *= multiplier;
     }
   }
+
+  /** Reset all ability cooldowns to 0 (ready to use) */
+  resetAllCooldowns(): void {
+    for (const ability of this.abilities.values()) {
+      ability.currentTimer = 0;
+    }
+  }
 }

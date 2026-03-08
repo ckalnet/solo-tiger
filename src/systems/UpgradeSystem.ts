@@ -197,6 +197,13 @@ export class UpgradeSystem {
     this.appliedUpgrades.push(upgrade);
   }
 
+  /** Re-apply all previously collected upgrades to fresh stats (used when transitioning zones) */
+  reapplyAll(stats: UpgradeableStats): void {
+    for (const upgrade of this.appliedUpgrades) {
+      upgrade.apply(stats);
+    }
+  }
+
   getAppliedUpgrades(): UpgradeDefinition[] {
     return [...this.appliedUpgrades];
   }

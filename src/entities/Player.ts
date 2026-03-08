@@ -4,6 +4,7 @@ import { CombatSystem } from '../systems/CombatSystem';
 import { AudioManager } from '../systems/AudioManager';
 import { Enemy } from './Enemy';
 import { UpgradeableStats, DEFAULT_UPGRADEABLE_STATS } from '../systems/UpgradeSystem';
+import { ParticleEffects } from '../systems/ParticleEffects';
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
   stats: UpgradeableStats;
@@ -20,12 +21,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     A: Phaser.Input.Keyboard.Key;
     S: Phaser.Input.Keyboard.Key;
     D: Phaser.Input.Keyboard.Key;
+    UP: Phaser.Input.Keyboard.Key;
+    DOWN: Phaser.Input.Keyboard.Key;
+    LEFT: Phaser.Input.Keyboard.Key;
+    RIGHT: Phaser.Input.Keyboard.Key;
     SPACE: Phaser.Input.Keyboard.Key;
     Q: Phaser.Input.Keyboard.Key;
   };
 
   // References
   private combatSystem: CombatSystem;
+  private particles: ParticleEffects;
   private enemyGroup: Phaser.Physics.Arcade.Group | null = null;
 
   /** Access audio from the GameScene */
@@ -93,12 +99,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // Combat system
     this.combatSystem = new CombatSystem(scene);
 
+    // Particle effects
+    this.particles = new ParticleEffects(scene);
+
     // Input keys
     this.keys = scene.input.keyboard!.addKeys({
       W: Phaser.Input.Keyboard.KeyCodes.W,
       A: Phaser.Input.Keyboard.KeyCodes.A,
       S: Phaser.Input.Keyboard.KeyCodes.S,
       D: Phaser.Input.Keyboard.KeyCodes.D,
+      UP: Phaser.Input.Keyboard.KeyCodes.UP,
+      DOWN: Phaser.Input.Keyboard.KeyCodes.DOWN,
+      LEFT: Phaser.Input.Keyboard.KeyCodes.LEFT,
+      RIGHT: Phaser.Input.Keyboard.KeyCodes.RIGHT,
       SPACE: Phaser.Input.Keyboard.KeyCodes.SPACE,
       Q: Phaser.Input.Keyboard.KeyCodes.Q,
     }) as {
@@ -106,6 +119,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       A: Phaser.Input.Keyboard.Key;
       S: Phaser.Input.Keyboard.Key;
       D: Phaser.Input.Keyboard.Key;
+      UP: Phaser.Input.Keyboard.Key;
+      DOWN: Phaser.Input.Keyboard.Key;
+      LEFT: Phaser.Input.Keyboard.Key;
+      RIGHT: Phaser.Input.Keyboard.Key;
       SPACE: Phaser.Input.Keyboard.Key;
       Q: Phaser.Input.Keyboard.Key;
     };
@@ -235,6 +252,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.setVelocity(0, 0);
       this.abilities.finishAbility('pounce');
 
+      // Pounce landing particles
+      this.particles.pounceLand(this.x, this.y);
+
       // AoE damage at landing point
       const hitbox = this.combatSystem.createHitbox(this.x, this.y, 'hitbox-pounce', 100);
       this.checkHitboxOverlap(hitbox, ability.damage, 200);
@@ -308,10 +328,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private handleMovement(): void {
     const velocity = new Phaser.Math.Vector2(0, 0);
 
-    if (this.keys.A.isDown) velocity.x -= 1;
-    if (this.keys.D.isDown) velocity.x += 1;
-    if (this.keys.W.isDown) velocity.y -= 1;
-    if (this.keys.S.isDown) velocity.y += 1;
+    if (this.keys.A.isDown || this.keys.LEFT.isDown) velocity.x -= 1;
+    if (this.keys.D.isDown || this.keys.RIGHT.isDown) velocity.x += 1;
+    if (this.keys.W.isDown || this.keys.UP.isDown) velocity.y -= 1;
+    if (this.keys.S.isDown || this.keys.DOWN.isDown) velocity.y += 1;
 
     if (velocity.length() > 0) {
       velocity.normalize().scale(this.stats.speed);
@@ -370,6 +390,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.stats.hp = Math.max(0, this.stats.hp - actualDamage);
 
     this.audio?.playPlayerHit();
+
+    // Screen shake on player hit
+    this.scene.cameras.main.shake(120, 0.006);
+
+    // Hit particles
+    this.particles.playerHit(this.x, this.y);
     this.isInvulnerable = true;
     this.invulnerabilityTimer = this.stats.iframeDuration;
 
@@ -413,6 +439,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   heal(amount: number): void {
     this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + amount);
+    this.particles.heal(this.x, this.y);
     this.scene.events.emit('player-healed', this.stats.hp, this.stats.maxHp);
   }
 

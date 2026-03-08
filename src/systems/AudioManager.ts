@@ -19,8 +19,36 @@ export class AudioManager {
   private currentMusic: OscillatorNode[] = [];
   private musicTimeout: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(_scene: Phaser.Scene) {
+  // Loaded audio buffers (for real .wav samples)
+  private growlBuffer: AudioBuffer | null = null;
+
+  constructor(scene: Phaser.Scene) {
     this.initAudioContext();
+    this.loadGrowlBuffer(scene);
+  }
+
+  /** Decode the Phaser-loaded growl.wav into a Web Audio buffer */
+  private loadGrowlBuffer(scene: Phaser.Scene): void {
+    if (!this.ctx) return;
+    try {
+      const audioCache = scene.cache.audio;
+      if (audioCache.exists('growl')) {
+        // Phaser stores decoded audio as an AudioBuffer or raw ArrayBuffer depending on version
+        const cached = audioCache.get('growl');
+        if (cached instanceof AudioBuffer) {
+          this.growlBuffer = cached;
+        } else if (cached instanceof ArrayBuffer || cached?.buffer instanceof ArrayBuffer) {
+          const raw = cached instanceof ArrayBuffer ? cached : cached.buffer;
+          this.ctx.decodeAudioData(raw.slice(0)).then((buf) => {
+            this.growlBuffer = buf;
+          }).catch(() => {
+            // Fallback: will use synth roar
+          });
+        }
+      }
+    } catch {
+      // Growl asset not available — will fall back to synth
+    }
   }
 
   private initAudioContext(): void {
@@ -106,9 +134,24 @@ export class AudioManager {
     });
   }
 
-  /** Low rumble — roar */
+  /** Tiger growl/roar — plays growl.wav sample if available, falls back to synth */
   playRoar(): void {
     if (!this.ensureContext()) return;
+
+    if (this.growlBuffer && this.ctx && this.sfxGain) {
+      const source = this.ctx.createBufferSource();
+      source.buffer = this.growlBuffer;
+
+      const env = this.ctx.createGain();
+      env.gain.value = 0.6;
+
+      source.connect(env);
+      env.connect(this.sfxGain);
+      source.start();
+      return;
+    }
+
+    // Fallback: procedural synth roar
     this.playSynth({
       type: 'sawtooth',
       freq: 80,

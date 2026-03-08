@@ -14,6 +14,11 @@ export class CombatSystem {
     this.scene = scene;
   }
 
+  /** Shake the camera for impact feedback */
+  shake(intensity: number = 0.005, duration: number = 100): void {
+    this.scene.cameras.main.shake(duration, intensity);
+  }
+
   dealDamage(event: DamageEvent): void {
     const { source, target, amount, knockbackForce } = event;
 

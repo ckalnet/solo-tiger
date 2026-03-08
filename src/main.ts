@@ -7,6 +7,7 @@ import { HUDScene } from './scenes/HUDScene';
 import { PauseScene } from './scenes/PauseScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { UpgradeSelectScene } from './scenes/UpgradeSelectScene';
+import { ProgressionScene } from './scenes/ProgressionScene';
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -32,6 +33,7 @@ const config: Phaser.Types.Core.GameConfig = {
     PauseScene,
     GameOverScene,
     UpgradeSelectScene,
+    ProgressionScene,
   ],
 };
 

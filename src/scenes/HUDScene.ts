@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FloorLayout, RoomNode } from '../systems/RoomGenerator';
 import { PickupType } from '../entities/Pickup';
+import { ZONE_CONFIGS } from '../data/zoneConfig';
 
 export class HUDScene extends Phaser.Scene {
   private hpBarBg: Phaser.GameObjects.Graphics;
@@ -13,6 +14,8 @@ export class HUDScene extends Phaser.Scene {
 
   private currentHp: number = 100;
   private maxHp: number = 100;
+  private currentZone: number = 1;
+  private ngPlus: number = 0;
 
   // Minimap data
   private floorLayout: FloorLayout | null = null;
@@ -26,9 +29,11 @@ export class HUDScene extends Phaser.Scene {
     super({ key: 'HUDScene' });
   }
 
-  init(data: { hp: number; maxHp: number }): void {
+  init(data: { hp: number; maxHp: number; zone?: number; ngPlus?: number }): void {
     this.currentHp = data.hp;
     this.maxHp = data.maxHp;
+    this.currentZone = data.zone ?? 1;
+    this.ngPlus = data.ngPlus ?? 0;
   }
 
   create(): void {
@@ -45,7 +50,8 @@ export class HUDScene extends Phaser.Scene {
     }).setDepth(1);
 
     // Zone indicator
-    this.zoneText = this.add.text(400, 8, 'Zone 1: Tiger Enclosure', {
+    const zoneName = ZONE_CONFIGS[this.currentZone]?.name ?? 'Unknown';
+    this.zoneText = this.add.text(400, 8, `Zone ${this.currentZone}: ${zoneName}`, {
       fontSize: '14px',
       fontFamily: 'monospace',
       color: '#ffcc00',
@@ -54,6 +60,17 @@ export class HUDScene extends Phaser.Scene {
     }).setOrigin(0.5, 0);
     // suppress unused var
     this.zoneText.setVisible(true);
+
+    // NG+ indicator
+    if (this.ngPlus > 0) {
+      this.add.text(400, 24, `NG+${this.ngPlus} (${Math.round(this.ngPlus * 10)}% harder)`, {
+        fontSize: '10px',
+        fontFamily: 'monospace',
+        color: '#ff6666',
+        stroke: '#000000',
+        strokeThickness: 2,
+      }).setOrigin(0.5, 0);
+    }
 
     // Kill counter
     this.killText = this.add.text(780, 580, 'Kills: 0', {

@@ -1,0 +1,14 @@
+node_modules
+dist
+.git
+.gitignore
+.vscode
+.claude
+.kiro
+*.md
+docs
+coverage
+.cache
+.vite
+.env
+.env.*

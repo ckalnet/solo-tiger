@@ -3,15 +3,38 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1a1a2e" />
+  <meta name="description" content="A roguelike game where a tiger escapes from a zoo" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Solo Tiger" />
+  <link rel="apple-touch-icon" href="/solo-tiger/icon-192.png" />
   <title>Solo Tiger</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { background: #0a0a0a; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; }
     #game-container { width: 800px; height: 600px; }
     #game-container canvas { display: block; }
+    #offline-indicator {
+      position: fixed;
+      top: 8px;
+      right: 8px;
+      padding: 4px 12px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 12px;
+      z-index: 9999;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    #offline-indicator.visible { opacity: 1; }
+    #offline-indicator.offline { background: #ff4444; color: #fff; }
+    #offline-indicator.online { background: #44aa44; color: #fff; }
   </style>
 </head>
 <body>
+  <div id="offline-indicator"></div>
   <div id="game-container"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
